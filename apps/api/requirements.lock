@@ -64,6 +64,8 @@ python-dotenv==1.2.2
     #   uvicorn
 pyyaml==6.0.3
     # via uvicorn
+redis==8.0.1
+    # via -r apps/api/requirements.txt
 sqlalchemy==2.0.50
     # via
     #   -r apps/api/requirements.txt

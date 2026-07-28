@@ -8,7 +8,11 @@
     {"key": "tenantSlug", "value": "demo"},
     {"key": "tenantId", "value": ""},
     {"key": "accessToken", "value": ""},
-    {"key": "refreshToken", "value": ""}
+    {"key": "refreshToken", "value": ""},
+    {"key": "userId", "value": ""},
+    {"key": "branchId", "value": ""},
+    {"key": "deviceId", "value": ""},
+    {"key": "deviceSecret", "value": ""}
   ],
   "item": [
     {
@@ -16,9 +20,21 @@
       "request": {
         "method": "POST",
         "header": [{"key": "Content-Type", "value": "application/json"}],
-        "body": {"mode": "raw", "raw": "{\n  \"tenant_slug\": \"{{tenantSlug}}\",\n  \"email\": \"admin@demo.pk\",\n  \"password\": \"StrongPass123!\"\n}"},
+        "body": {"mode": "raw", "raw": "{\n  \"tenant_slug\": \"{{tenantSlug}}\",\n  \"email\": \"admin@demo.pk\",\n  \"password\": \"StrongPass123!\",\n  \"device_id\": \"{{deviceId}}\",\n  \"device_secret\": \"{{deviceSecret}}\"\n}"},
         "url": "{{baseUrl}}/auth/login"
-      }
+      },
+      "event": [{
+        "listen": "test",
+        "script": {
+          "exec": [
+            "if (pm.response.code === 200) {",
+            "  const body = pm.response.json();",
+            "  pm.collectionVariables.set('accessToken', body.access_token);",
+            "  pm.collectionVariables.set('refreshToken', body.refresh_token);",
+            "}"
+          ]
+        }
+      }]
     },
     {
       "name": "Current User",
@@ -48,7 +64,75 @@
           {"key": "Authorization", "value": "Bearer {{accessToken}}"},
           {"key": "X-Tenant-ID", "value": "{{tenantId}}"}
         ],
-        "url": "{{baseUrl}}/users"
+        "url": "{{baseUrl}}/users?limit=50"
+      }
+    },
+    {
+      "name": "List Devices",
+      "request": {
+        "method": "GET",
+        "header": [
+          {"key": "Authorization", "value": "Bearer {{accessToken}}"},
+          {"key": "X-Tenant-ID", "value": "{{tenantId}}"}
+        ],
+        "url": "{{baseUrl}}/devices?limit=50"
+      }
+    },
+    {
+      "name": "Provision Device",
+      "request": {
+        "method": "POST",
+        "header": [
+          {"key": "Authorization", "value": "Bearer {{accessToken}}"},
+          {"key": "X-Tenant-ID", "value": "{{tenantId}}"},
+          {"key": "Content-Type", "value": "application/json"}
+        ],
+        "body": {"mode": "raw", "raw": "{\n  \"name\": \"Counter 1\",\n  \"platform\": \"desktop\",\n  \"user_id\": \"{{userId}}\",\n  \"branch_id\": \"{{branchId}}\"\n}"},
+        "url": "{{baseUrl}}/devices"
+      },
+      "event": [{
+        "listen": "test",
+        "script": {
+          "exec": [
+            "if (pm.response.code === 201) {",
+            "  const body = pm.response.json();",
+            "  pm.collectionVariables.set('deviceId', body.device.id);",
+            "  pm.collectionVariables.set('deviceSecret', body.device_secret);",
+            "}"
+          ]
+        }
+      }]
+    },
+    {
+      "name": "Rotate Device Credential",
+      "request": {
+        "method": "POST",
+        "header": [
+          {"key": "Authorization", "value": "Bearer {{accessToken}}"},
+          {"key": "X-Tenant-ID", "value": "{{tenantId}}"}
+        ],
+        "url": "{{baseUrl}}/devices/{{deviceId}}/credentials/rotate"
+      },
+      "event": [{
+        "listen": "test",
+        "script": {
+          "exec": [
+            "if (pm.response.code === 200) {",
+            "  pm.collectionVariables.set('deviceSecret', pm.response.json().device_secret);",
+            "}"
+          ]
+        }
+      }]
+    },
+    {
+      "name": "Revoke Device",
+      "request": {
+        "method": "POST",
+        "header": [
+          {"key": "Authorization", "value": "Bearer {{accessToken}}"},
+          {"key": "X-Tenant-ID", "value": "{{tenantId}}"}
+        ],
+        "url": "{{baseUrl}}/devices/{{deviceId}}/revoke"
       }
     }
   ]

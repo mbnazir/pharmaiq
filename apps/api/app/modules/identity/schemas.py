@@ -28,3 +28,8 @@ class UserResponse(BaseModel):
     full_name: str
     is_active: bool
     roles: list[str]
+
+
+class UserListResponse(BaseModel):
+    items: list[UserResponse]
+    next_cursor: str | None

@@ -1,13 +1,13 @@
 # PharmaIQ Phase 1 Release Review
 
-Review date: 2026-07-23
-Reviewed package: `PharmaIQ-Phase-2-Identity-Tenancy-v0.2.0.zip`
-Hardened checkpoint: `v0.2.1`
+Review date: 2026-07-28
+Reviewed baseline: `v0.2.1`
+Sprint 1 candidate: `v0.3.0`
 
 ## Executive decision
 
-**No-go for a Phase 1/MVP pharmacy release. Conditional go for an engineering-foundation
-checkpoint after the external validation gates below pass.**
+**No-go for a Phase 1/MVP pharmacy release. Conditional go for a Sprint 1 platform-boundary
+checkpoint after the repository CI and operational gates below pass.**
 
 The previous package was described as a completed Phase 1/Phase 2 foundation, but the product
 specification defines Phase 1/MVP as an installable offline pharmacy operating system. The current
@@ -26,13 +26,16 @@ market validation.
 | Area | State | Release assessment |
 | --- | --- | --- |
 | Repository/API/web/Electron shells | Implemented | Foundation only |
-| Tenant, branch, user, role, permission persistence | Implemented | Hardened in v0.2.1 |
-| JWT access and rotating refresh tokens | Implemented | Family replay revocation added |
-| Tenant isolation | Application-query enforcement only | Database enforcement and broader tests required |
+| Tenant, branch, user, role, permission persistence | Implemented | Tenant-scoped repositories added |
+| JWT access and rotating refresh tokens | Implemented | Device-bound family replay revocation |
+| Tenant isolation | Scoped repositories plus composite user/device constraints | Live PostgreSQL negative tests must pass |
 | Audit trail | Auth/user events implemented | Business-event coverage remains |
-| Database migrations | Two reversible migrations | Live PostgreSQL execution still required |
-| Dependency and CI controls | Locked and audited | CI must run in the real repository |
-| Device registration | Missing | Blocks Sprint 1 exit |
+| Database migrations | Three reversible migrations | SQLite lifecycle passes; live PostgreSQL still required |
+| Dependency and CI controls | Locked with audit jobs | GitHub billing lock prevents CI execution |
+| Device registration | Implemented | Live PostgreSQL/Redis flow must pass |
+| Login throttling | Redis-backed and fail-closed | Live Redis integration test must pass |
+| API errors and pagination | RFC 7807 and signed cursors | Unit-tested |
+| Telemetry | JSON logs and W3C trace context | OpenTelemetry export/error reporting remains |
 | Medicine catalog and 1,000-SKU import | Missing | Blocks Sprint 2 |
 | Purchasing and batch inventory | Missing | Blocks Sprint 3 |
 | Offline POS and receipt | Missing | Blocks Sprint 4 |
@@ -41,7 +44,22 @@ market validation.
 | Offline sync/conflict tooling | Missing | Blocks Sprint 7 |
 | Reports, pilot onboarding, telemetry | Missing | Blocks Sprint 8 |
 
-## Highest-priority gaps resolved in v0.2.1
+## Highest-priority gaps resolved
+
+### v0.3.0 candidate
+
+- Added administrator-controlled device provisioning, credential rotation/revocation, and
+  device-bound access/refresh tokens.
+- Revoking a device now revokes its active credentials and refresh sessions.
+- Added atomic Redis login throttling keyed by normalized tenant/account plus trusted client IP.
+- Added tenant-scoped repositories for user, role, branch, and device access.
+- Added database-level tenant/branch integrity for users and tenant/user/branch integrity for
+  devices.
+- Added PostgreSQL tests for cross-tenant bindings, audit immutability, and refresh-lock
+  concurrency, plus a live Redis shared-counter test.
+- Added RFC 7807 problem responses, HMAC-signed cursor pagination, JSON logs, and W3C trace context.
+
+### v0.2.1 foundation
 
 - Fixed the environment-variable mismatch that prevented documented production mode from activating.
 - Added fail-fast rejection of the development signing key, SQLite, wildcard CORS, and non-HTTPS
@@ -61,22 +79,19 @@ market validation.
 - Replaced floating frontend/Electron versions with exact versions and generated Python/npm locks.
 - Upgraded vulnerable framework dependencies and added Python/npm audits to CI.
 
-## Foundation release blockers
+## Sprint 1 release blockers
 
-Do not tag even the foundation checkpoint until all of these pass:
+Do not tag or merge the Sprint 1 checkpoint until all of these pass:
 
-1. Connect the actual GitHub repository and run CI on a protected pull request.
+1. Clear the GitHub account billing lock and run CI on the exact candidate commit.
 2. Run the full Docker Compose stack using PostgreSQL 16 and Redis 7.
-3. Execute both Alembic migrations against PostgreSQL, verify downgrade/upgrade in a disposable
-   database, and prove that `UPDATE` or `DELETE` on `audit_events` is rejected.
-4. Add PostgreSQL integration tests for concurrent refresh rotation and tenant isolation.
-5. Implement distributed login throttling and abuse telemetry. An in-memory limiter is not
-   acceptable because it fails across API workers.
-6. Implement device registration, credential rotation/revocation, and device-bound sessions.
-7. Enforce tenant integrity below the route layer through tenant-scoped repositories plus database
-   constraints or PostgreSQL row-level security.
-8. Define signing-key rotation, encrypted backup, restore-test, log retention, and incident
-   procedures.
+3. Execute the PostgreSQL integration suite and prove user/device tenant constraints, audit
+   immutability, and concurrent refresh locking.
+4. Execute the live Redis integration test and prove throttling is shared across limiter instances.
+5. Run Python/npm production dependency audits with no high or critical findings.
+6. Implement and exercise OpenTelemetry export and production error reporting.
+7. Define device-secret handling, signing-key rotation, encrypted backup, restore-test, log
+   retention, and incident procedures.
 
 ## Concrete development plan
 
@@ -91,11 +106,11 @@ scope from observed friction, not feature brainstorming.
 
 ### Sprint 1 completion — stable platform boundary
 
-- Add `devices`, device credentials, registration/revocation, and device-to-user/branch binding.
-- Add Redis-backed login throttling keyed by normalized account plus trusted client IP.
-- Introduce tenant-scoped repository interfaces; prohibit unscoped ORM access in business modules.
-- Add PostgreSQL test containers to CI and a cross-tenant negative-test matrix.
-- Add structured RFC 7807 errors, cursor pagination, and OpenTelemetry/error reporting.
+- Implemented in the candidate: devices and credentials, Redis throttling, tenant-scoped
+  repositories, PostgreSQL/Redis CI services, cross-tenant tests, RFC 7807 errors, signed cursors,
+  JSON logs, and trace context.
+- Still required: live CI evidence, full-stack startup, OpenTelemetry export/error reporting, and
+  the operational runbooks above.
 - Exit: one-command startup, live PostgreSQL CI, device flow, security tests, zero critical/high
   defects.
 
@@ -206,12 +221,15 @@ backup restore. The release candidate must be built from the exact commit that p
 ## Verification performed in this review
 
 - Ruff lint and format: passed.
-- Backend: 17 tests passed.
+- Backend: 29 tests passed; five live PostgreSQL/Redis integration tests were collected and skipped
+  because those services are unavailable locally.
+- Python bytecode compilation: passed.
 - SQLite migration upgrade/downgrade/upgrade: passed.
-- PostgreSQL migration SQL generation: passed.
-- Bootstrap plus live health/readiness/login/current-user smoke: passed.
+- PostgreSQL offline migration SQL generation: passed.
 - Web lint, one component test, and production build: passed.
-- Python production dependency audit: no known vulnerabilities.
 - npm production dependency audit: no known vulnerabilities.
-- Docker Compose live stack and live PostgreSQL behavior: not run because Docker is unavailable in
-  this environment.
+- Python production dependency audit: deferred to CI because the vulnerability service is
+  unreachable through this environment's outbound proxy.
+- Docker Compose, live PostgreSQL/Redis behavior, and full-stack smoke: not run because Docker is
+  unavailable in this environment.
+- GitHub Actions: blocked before job execution by the repository owner's account billing lock.
