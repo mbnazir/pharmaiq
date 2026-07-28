@@ -8,3 +8,6 @@ select = ["E", "F", "I", "B", "UP"]
 [tool.pytest.ini_options]
 addopts = "-q"
 testpaths = ["apps/api/tests"]
+markers = [
+    "integration: requires a live PostgreSQL database",
+]

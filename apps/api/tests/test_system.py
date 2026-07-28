@@ -20,7 +20,33 @@ def test_readiness_checks_database(client: TestClient) -> None:
 
 
 def test_unknown_endpoint_returns_404(client: TestClient) -> None:
-    assert client.get("/api/v1/not-found").status_code == 404
+    response = client.get("/api/v1/not-found")
+    assert response.status_code == 404
+    assert response.headers["content-type"].startswith("application/problem+json")
+    assert response.json()["status"] == 404
+
+
+def test_traceparent_is_propagated_with_a_new_span(client: TestClient) -> None:
+    trace_id = "4bf92f3577b34da6a3ce929d0e0e4736"
+    response = client.get(
+        "/api/v1/health",
+        headers={"traceparent": f"00-{trace_id}-00f067aa0ba902b7-01"},
+    )
+
+    returned = response.headers["traceparent"]
+    assert returned.startswith(f"00-{trace_id}-")
+    assert returned.endswith("-01")
+    assert returned != f"00-{trace_id}-00f067aa0ba902b7-01"
+
+
+def test_forbidden_traceparent_version_is_replaced(client: TestClient) -> None:
+    trace_id = "4bf92f3577b34da6a3ce929d0e0e4736"
+    response = client.get(
+        "/api/v1/health",
+        headers={"traceparent": f"ff-{trace_id}-00f067aa0ba902b7-01"},
+    )
+
+    assert not response.headers["traceparent"].startswith(f"00-{trace_id}-")
 
 
 def test_readiness_rejects_outdated_database(client: TestClient) -> None:
