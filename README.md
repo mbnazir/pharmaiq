@@ -1,7 +1,8 @@
 # PharmaIQ
 
-Offline-first pharmacy operating system for Pakistan. This repository contains the hardened identity,
-tenancy, and delivery foundation. It is not yet the PharmaIQ Phase 1/MVP product release.
+Offline-first pharmacy operating system for Pakistan. This repository contains the hardened
+identity, tenancy, device, and delivery foundation. It is not yet the PharmaIQ Phase 1/MVP product
+release.
 
 ## Repository layout
 
@@ -34,8 +35,12 @@ validation. The web checks require Node dependencies installed with `npm ci`.
 - Versioned API routing
 - Production configuration fail-fast validation
 - SQLAlchemy session and base model
-- Tenant-bound JWT authentication and RBAC
+- Tenant- and device-bound JWT authentication and RBAC
 - Refresh-token rotation with family replay revocation
+- Device provisioning, credential rotation, revocation, and session invalidation
+- Redis-backed distributed login throttling
+- Tenant-scoped repositories and database-enforced device bindings
+- RFC 7807 errors and signed cursor pagination
 - Append-only PostgreSQL audit-event protection
 - Migration-aware readiness and automatic container migrations
 - React application shell
@@ -45,9 +50,11 @@ validation. The web checks require Node dependencies installed with `npm ci`.
 
 ## Release decision
 
-The code is suitable as a foundation hardening checkpoint, not as a pharmacy pilot. Catalog,
-purchasing, batch inventory, POS, offline persistence/sync, expiry, returns, reports, device
-registration, and pilot validation remain incomplete. See `PHASE1_RELEASE_REVIEW.md`.
+The code is suitable as a Sprint 1 platform-boundary release candidate, not as a pharmacy pilot.
+Catalog, purchasing, batch inventory, POS, offline persistence/sync, expiry, returns, reports,
+exported telemetry, operational recovery, and pilot validation remain incomplete. Live
+PostgreSQL/Redis validation and dependency audits must pass in CI before this checkpoint is tagged.
+See `PHASE1_RELEASE_REVIEW.md` and `SPRINT1_PLATFORM_BOUNDARY.md`.
 
 ## Full local verification
 
@@ -58,9 +65,9 @@ registration, and pilot validation remain incomplete. See `PHASE1_RELEASE_REVIEW
 
 ## Identity and multi-tenancy
 
-Phase 2 adds secure authentication, tenant and branch persistence, RBAC, rotating refresh tokens,
-tenant-aware user administration, request tracing, append-only audit events, and production
-configuration safeguards.
+The platform boundary adds secure authentication, tenant and branch persistence, RBAC, rotating
+refresh tokens, device credentials, tenant-aware administration, request tracing, append-only audit
+events, and production configuration safeguards.
 
 Run the migration and create the first tenant:
 

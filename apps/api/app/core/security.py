@@ -1,4 +1,5 @@
 import hashlib
+import secrets
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -39,7 +40,7 @@ def verify_password(password: str, password_hash: str) -> bool:
         return False
 
 
-def create_access_token(*, user_id: str, tenant_id: str) -> str:
+def create_access_token(*, user_id: str, tenant_id: str, device_id: str | None = None) -> str:
     settings = get_settings()
     now = datetime.now(UTC)
     payload = {
@@ -52,11 +53,17 @@ def create_access_token(*, user_id: str, tenant_id: str) -> str:
         "iss": settings.token_issuer,
         "aud": settings.token_audience,
     }
+    if device_id is not None:
+        payload["device_id"] = device_id
     return jwt.encode(payload, settings.secret_key, algorithm=ALGORITHM)
 
 
 def create_refresh_token(
-    *, user_id: str, tenant_id: str, family_id: str | None = None
+    *,
+    user_id: str,
+    tenant_id: str,
+    device_id: str | None = None,
+    family_id: str | None = None,
 ) -> tuple[str, datetime, str]:
     settings = get_settings()
     now = datetime.now(UTC)
@@ -73,6 +80,8 @@ def create_refresh_token(
         "iss": settings.token_issuer,
         "aud": settings.token_audience,
     }
+    if device_id is not None:
+        payload["device_id"] = device_id
     token = jwt.encode(payload, settings.secret_key, algorithm=ALGORITHM)
     return token, expires_at, token_family_id
 
@@ -91,8 +100,18 @@ def decode_token(token: str, expected_type: str) -> dict[str, object]:
         raise jwt.InvalidTokenError("Incorrect token type")
     if expected_type == "refresh" and "family_id" not in payload:
         raise jwt.InvalidTokenError("Refresh token family is missing")
+    if settings.require_device_auth and "device_id" not in payload:
+        raise jwt.InvalidTokenError("Device-bound token is required")
     return payload
 
 
 def token_digest(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def generate_device_secret() -> str:
+    return secrets.token_urlsafe(32)
+
+
+def device_secret_digest(secret: str) -> str:
+    return hashlib.sha256(secret.encode("utf-8")).hexdigest()

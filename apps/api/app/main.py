@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.router import api_router
 from app.core.config import get_settings
 from app.core.logging import configure_logging
+from app.core.problems import install_problem_handlers
 from app.core.request_context import RequestContextMiddleware
 from app.core.version import APP_VERSION
 
@@ -31,9 +32,16 @@ def create_app() -> FastAPI:
         allow_origins=settings.cors_origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Authorization", "Content-Type", "X-Request-ID", "X-Tenant-ID"],
-        expose_headers=["X-Request-ID"],
+        allow_headers=[
+            "Authorization",
+            "Content-Type",
+            "Traceparent",
+            "X-Request-ID",
+            "X-Tenant-ID",
+        ],
+        expose_headers=["Traceparent", "X-Request-ID"],
     )
+    install_problem_handlers(application)
     application.include_router(api_router, prefix="/api/v1")
     return application
 

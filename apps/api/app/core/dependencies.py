@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.core.database import get_db
 from app.core.models import Branch, Role, Tenant, User
 from app.core.security import decode_token
+from app.repositories.tenant import DeviceRepository
 
 bearer = HTTPBearer(auto_error=False)
 DatabaseSession = Annotated[Session, Depends(get_db)]
@@ -22,6 +23,7 @@ TenantHeader = Annotated[str | None, Header(alias="X-Tenant-ID")]
 class RequestPrincipal:
     user: User
     tenant_id: str
+    device_id: str | None
 
     @property
     def permissions(self) -> set[str]:
@@ -42,6 +44,7 @@ def get_principal(
         payload = decode_token(credentials.credentials, "access")
         user_id = str(payload["sub"])
         tenant_id = str(payload["tenant_id"])
+        device_id = str(payload["device_id"]) if payload.get("device_id") else None
     except (jwt.PyJWTError, KeyError) as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -78,7 +81,14 @@ def get_principal(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="User branch is inactive or unavailable",
             )
-    return RequestPrincipal(user=user, tenant_id=tenant_id)
+    if device_id is not None:
+        device = DeviceRepository(db, tenant_id).get_active_for_user(device_id, user.id)
+        if device is None or device.branch_id != user.branch_id:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Device is inactive or unavailable",
+            )
+    return RequestPrincipal(user=user, tenant_id=tenant_id, device_id=device_id)
 
 
 Principal = Annotated[RequestPrincipal, Depends(get_principal)]

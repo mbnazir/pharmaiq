@@ -7,10 +7,13 @@ from sqlalchemy import (
     Column,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
+    Index,
     String,
     Table,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -62,7 +65,10 @@ class Tenant(TimestampMixin, Base):
 
 class Branch(TimestampMixin, Base):
     __tablename__ = "branches"
-    __table_args__ = (UniqueConstraint("tenant_id", "code", name="uq_branch_tenant_code"),)
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "code", name="uq_branch_tenant_code"),
+        UniqueConstraint("id", "tenant_id", name="uq_branch_id_tenant"),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_str)
     tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
@@ -104,11 +110,19 @@ class Role(TimestampMixin, Base):
 
 class User(TimestampMixin, Base):
     __tablename__ = "users"
-    __table_args__ = (UniqueConstraint("tenant_id", "email", name="uq_user_tenant_email"),)
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["branch_id", "tenant_id"],
+            ["branches.id", "branches.tenant_id"],
+            name="fk_user_branch_tenant",
+        ),
+        UniqueConstraint("tenant_id", "email", name="uq_user_tenant_email"),
+        UniqueConstraint("id", "tenant_id", name="uq_user_id_tenant"),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_str)
     tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
-    branch_id: Mapped[str | None] = mapped_column(ForeignKey("branches.id"), nullable=True)
+    branch_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     email: Mapped[str] = mapped_column(String(255), index=True)
     full_name: Mapped[str] = mapped_column(String(160))
     password_hash: Mapped[str] = mapped_column(String(255))
@@ -117,6 +131,71 @@ class User(TimestampMixin, Base):
     tenant: Mapped[Tenant] = relationship(back_populates="users")
     roles: Mapped[list[Role]] = relationship(secondary=user_roles, back_populates="users")
     refresh_tokens: Mapped[list["RefreshToken"]] = relationship(back_populates="user")
+    devices: Mapped[list["Device"]] = relationship(back_populates="user")
+
+
+class Device(TimestampMixin, Base):
+    __tablename__ = "devices"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["branch_id", "tenant_id"],
+            ["branches.id", "branches.tenant_id"],
+            name="fk_device_branch_tenant",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["user_id", "tenant_id"],
+            ["users.id", "users.tenant_id"],
+            name="fk_device_user_tenant",
+            ondelete="CASCADE",
+        ),
+        UniqueConstraint("tenant_id", "name", name="uq_device_tenant_name"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_str)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    branch_id: Mapped[str] = mapped_column(String(36), index=True)
+    user_id: Mapped[str] = mapped_column(String(36), index=True)
+    name: Mapped[str] = mapped_column(String(160))
+    platform: Mapped[str] = mapped_column(String(40))
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    user: Mapped[User] = relationship(back_populates="devices")
+    credentials: Mapped[list["DeviceCredential"]] = relationship(
+        back_populates="device",
+        cascade="all, delete-orphan",
+    )
+    refresh_tokens: Mapped[list["RefreshToken"]] = relationship(back_populates="device")
+
+
+class DeviceCredential(Base):
+    __tablename__ = "device_credentials"
+    __table_args__ = (
+        Index(
+            "uq_device_credentials_active",
+            "device_id",
+            unique=True,
+            postgresql_where=text("revoked_at IS NULL"),
+            sqlite_where=text("revoked_at IS NULL"),
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_str)
+    device_id: Mapped[str] = mapped_column(
+        ForeignKey("devices.id", ondelete="CASCADE"),
+        index=True,
+    )
+    secret_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+
+    device: Mapped[Device] = relationship(back_populates="credentials")
 
 
 class RefreshToken(TimestampMixin, Base):
@@ -124,12 +203,18 @@ class RefreshToken(TimestampMixin, Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_str)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    device_id: Mapped[str | None] = mapped_column(
+        ForeignKey("devices.id", ondelete="CASCADE"),
+        index=True,
+        nullable=True,
+    )
     family_id: Mapped[str] = mapped_column(String(36), index=True)
     token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     user: Mapped[User] = relationship(back_populates="refresh_tokens")
+    device: Mapped[Device | None] = relationship(back_populates="refresh_tokens")
 
 
 class AuditEvent(Base):
