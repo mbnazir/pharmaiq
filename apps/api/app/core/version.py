@@ -1,0 +1,2 @@
+APP_VERSION = "0.3.0"
+DB_REVISION = "c5c1ffc0b1e4"
